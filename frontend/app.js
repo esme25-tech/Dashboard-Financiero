@@ -6,7 +6,7 @@
  */
 
 /* ===== Configuración ===== */
-const API_URL = "http://localhost:8000/api/dashboard";
+const API_URL = "https://dashboard-financiero-cuco.onrender.com/api/dashboard";
 const REFRESH_MS = 60 * 1000; // 60 segundos
 
 /* ===== Referencias al DOM (contenedores de cada sección) ===== */
