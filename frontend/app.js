@@ -6,7 +6,9 @@
  */
 
 /* ===== Configuración ===== */
-const API_URL = "https://dashboard-financiero-cuco.onrender.com/api/dashboard";
+const API_BASE = "https://dashboard-financiero-cuco.onrender.com";
+const API_URL = `${API_BASE}/api/dashboard`;
+const BITCOIN_HISTORY_URL = `${API_BASE}/api/bitcoin-history`;
 const REFRESH_MS = 60 * 1000; // 60 segundos
 
 /* ===== Referencias al DOM (contenedores de cada sección) ===== */
@@ -346,12 +348,11 @@ function simulateBitcoinHistory() {
   };
 }
 
-/* Obtiene el historial real de 24h de Bitcoin desde CoinGecko.
-   Si falla, devuelve un historial simulado. */
+/* Obtiene el historial de 24h de Bitcoin desde el backend (que a su vez
+   cachea CoinGecko). Si falla, devuelve un historial simulado. */
 async function fetchBitcoinHistory() {
-  const url = "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1";
   try {
-    const res = await fetch(url);
+    const res = await fetch(BITCOIN_HISTORY_URL);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
@@ -364,7 +365,7 @@ async function fetchBitcoinHistory() {
       data: sampled.map(([, price]) => price),
     };
   } catch (err) {
-    console.warn("No se pudo obtener el historial de CoinGecko; usando datos simulados:", err);
+    console.warn("No se pudo obtener el historial de Bitcoin desde el backend; usando datos simulados:", err);
     return simulateBitcoinHistory();
   }
 }

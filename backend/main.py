@@ -13,12 +13,13 @@ falla, esa sección se registra en "errors" sin tumbar el resto del servidor.
 
 import asyncio
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 # --- Configuración ---------------------------------------------------------
@@ -30,6 +31,8 @@ load_dotenv(BASE_DIR.parent / ".env")
 FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY", "")
 OILPRICE_API_KEY = os.getenv("OILPRICE_API_KEY", "")
 COINGECKO_URL = os.getenv("COINGECKO_URL", "https://api.coingecko.com/api/v3").rstrip("/")
+CRYPTO_CACHE_TTL = float(os.getenv("CRYPTO_CACHE_TTL", "300"))   # segundos
+CRYPTO_TIMEOUT = float(os.getenv("CRYPTO_TIMEOUT", "10"))        # segundos
 
 FRANKFURTER_URL = "https://api.frankfurter.app/latest"
 FINNHUB_QUOTE_URL = "https://finnhub.io/api/v1/quote"
@@ -42,6 +45,10 @@ CRYPTO = [
     {"id": "ripple", "symbol": "XRP"},
     {"id": "solana", "symbol": "SOL"},
 ]
+
+# Cachés en memoria para CoinGecko: {"expires_at": monotonic, "data": ...}.
+_crypto_cache: dict = {"expires_at": 0.0, "data": None}
+_bitcoin_history_cache: dict = {"expires_at": 0.0, "data": None}
 
 app = FastAPI(title="Financial Dashboard API")
 
@@ -94,14 +101,32 @@ async def fetch_acciones(client: httpx.AsyncClient) -> list:
 
 
 async def fetch_cripto(client: httpx.AsyncClient) -> list:
-    """Precios en USD de criptomonedas desde CoinGecko."""
+    """Precios en USD de criptomonedas desde CoinGecko, con caché en memoria."""
+    now = time.monotonic()
+
+    # Cache hit: devolver datos frescos sin llamar a CoinGecko.
+    if _crypto_cache["data"] is not None and now < _crypto_cache["expires_at"]:
+        return _crypto_cache["data"]
+
     ids = ",".join(c["id"] for c in CRYPTO)
     params = {"ids": ids, "vs_currencies": "usd"}
-    resp = await client.get(f"{COINGECKO_URL}/simple/price", params=params)
-    resp.raise_for_status()
-    prices = resp.json()
 
-    return [
+    try:
+        resp = await client.get(
+            f"{COINGECKO_URL}/simple/price",
+            params=params,
+            timeout=CRYPTO_TIMEOUT,  # timeout por-request, pisa el global de 15s
+        )
+        resp.raise_for_status()
+        prices = resp.json()
+    except Exception as exc:  # noqa: BLE001 - mismo criterio que _safe
+        # Si CoinGecko falla y ya tenemos precios (aunque estén vencidos),
+        # devolverlos para no dejar la sección de cripto vacía.
+        if _crypto_cache["data"] is not None:
+            return _crypto_cache["data"]
+        raise  # sin caché previa: deja que _safe lo registre en "errors"
+
+    data = [
         {
             "symbol": c["symbol"],
             "id": c["id"],
@@ -109,6 +134,38 @@ async def fetch_cripto(client: httpx.AsyncClient) -> list:
         }
         for c in CRYPTO
     ]
+    _crypto_cache["data"] = data
+    _crypto_cache["expires_at"] = now + CRYPTO_CACHE_TTL
+    return data
+
+
+async def fetch_bitcoin_history(client: httpx.AsyncClient) -> list:
+    """Historial de 24h de Bitcoin desde CoinGecko, con caché en memoria."""
+    now = time.monotonic()
+
+    # Cache hit: devolver datos frescos sin llamar a CoinGecko.
+    if _bitcoin_history_cache["data"] is not None and now < _bitcoin_history_cache["expires_at"]:
+        return _bitcoin_history_cache["data"]
+
+    params = {"vs_currency": "usd", "days": "1"}
+    try:
+        resp = await client.get(
+            f"{COINGECKO_URL}/coins/bitcoin/market_chart",
+            params=params,
+            timeout=CRYPTO_TIMEOUT,
+        )
+        resp.raise_for_status()
+        prices = resp.json()["prices"]
+    except Exception as exc:  # noqa: BLE001 - mismo criterio que _safe
+        # Si CoinGecko falla y ya tenemos historial (aunque esté vencido),
+        # devolverlo para no dejar el gráfico vacío.
+        if _bitcoin_history_cache["data"] is not None:
+            return _bitcoin_history_cache["data"]
+        raise  # sin caché previa: deja que el endpoint lo reporte como error
+
+    _bitcoin_history_cache["data"] = prices
+    _bitcoin_history_cache["expires_at"] = now + CRYPTO_CACHE_TTL
+    return prices
 
 
 async def fetch_oro(client: httpx.AsyncClient) -> dict:
@@ -174,4 +231,18 @@ async def dashboard():
         "oro": data.get("oro"),
         "petroleo": data.get("petroleo"),
         "errors": errors,
+    }
+
+
+@app.get("/api/bitcoin-history")
+async def bitcoin_history():
+    """Historial de 24h de Bitcoin (prices: [[timestamp_ms, precio], ...])."""
+    try:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            prices = await fetch_bitcoin_history(client)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"CoinGecko no disponible: {exc}")
+    return {
+        "prices": prices,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     }
