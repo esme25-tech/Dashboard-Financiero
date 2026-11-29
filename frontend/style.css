@@ -1,0 +1,214 @@
+/* ==========================================================================
+   Dashboard Financiero - Estilos (tema oscuro estilo trading)
+   ========================================================================== */
+
+/* ----- Variables de color ----- */
+:root {
+  --bg: #121212;            /* Fondo general (pedido por el usuario) */
+  --surface: #1e1e1e;       /* Fondo de cada sección */
+  --surface-2: #1a1a1a;     /* Fondo de cada tarjeta */
+  --border: #2e2e2e;        /* Bordes sutiles */
+  --text: #f0f0f0;          /* Texto claro */
+  --text-muted: #9e9e9e;    /* Texto secundario */
+  --up: #00ff00;            /* Ganancia / subida (verde) */
+  --down: #ff0000;          /* Pérdida / bajada (rojo) */
+  --neutral: #9e9e9e;       /* Sin cambio / sin datos */
+}
+
+/* ----- Reset básico ----- */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+/* ==========================================================================
+   Cabecera
+   ========================================================================== */
+.header {
+  display: flex;                       /* Flexbox */
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 20px 28px;
+  border-bottom: 1px solid var(--border);
+}
+
+.header h1 {
+  font-size: 1.5rem;
+  letter-spacing: 0.5px;
+}
+
+.subtitle {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  margin-top: 4px;
+}
+
+/* Indicador de estado (punto verde/rojo) + texto */
+.status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--neutral);
+}
+.dot.ok  { background: var(--up); }
+.dot.err { background: var(--down); }
+
+/* ==========================================================================
+   Layout principal (CSS Grid)
+   ========================================================================== */
+.dashboard {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 24px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+/* Cada sección (Divisas, Acciones, Cripto, Materias Primas) */
+.section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.section h2 {
+  font-size: 1.05rem;
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+
+/* Grid interno de tarjetas dentro de cada sección */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+/* Secciones de gráficos: ocupan todo el ancho del dashboard */
+.chart-section {
+  grid-column: 1 / -1;
+}
+
+/* Contenedor del canvas: altura fija; Chart.js se adapta al ancho */
+.chart-container {
+  position: relative;
+  height: 300px;
+  margin-top: 16px;
+}
+
+/* ==========================================================================
+   Tarjetas (cards)
+   ========================================================================== */
+.card {
+  display: flex;                       /* Flexbox dentro de la tarjeta */
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.card:hover {
+  border-color: #555;
+  transform: translateY(-2px);
+}
+
+/* Fila superior: nombre + símbolo */
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.asset-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Símbolo como "badge" (chip) */
+.asset-symbol {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  background: #2a2a2a;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* Precio actual */
+.price {
+  font-size: 1.3rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;   /* cifras alineadas */
+}
+
+/* Fila inferior: cambio + unidad */
+.card-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Indicador de cambio (subió/bajó). El color + flecha + signo van juntos. */
+.change {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.change.up      { color: var(--up); }
+.change.down    { color: var(--down); }
+.change.neutral { color: var(--neutral); }
+
+.unit {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+/* Tarjeta "sin datos" (cuando una sección falló) */
+.placeholder {
+  border-style: dashed;
+  justify-content: center;
+}
+.placeholder-msg {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  word-break: break-word;
+}
+
+/* ==========================================================================
+   Responsive: en pantallas pequeñas las tarjetas ocupan todo el ancho
+   ========================================================================== */
+@media (max-width: 480px) {
+  .dashboard {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+}
